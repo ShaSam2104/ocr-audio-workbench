@@ -31,6 +31,14 @@ class GeminiService:
         "gemini-3-flash-preview",
     ]
 
+    @classmethod
+    def _get_models_to_try(cls, model_tier: str) -> List[str]:
+        """Return allowed models for the requested tier without upward escalation."""
+        primary_model = cls.MODEL_MAPPING.get(model_tier, "gemini-3.0-flash")
+        if model_tier == ModelTier.LOWER:
+            return [primary_model]
+        return [primary_model] + [m for m in cls.FALLBACK_ORDER if m != primary_model]
+
     EXTRACTION_PROMPT = """Extract all text from the image EXACTLY as it appears.
 
 CRITICAL INSTRUCTIONS:
@@ -98,10 +106,13 @@ Do not add any extra commentary or headers."""
         self.client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
-                retries=types.RetryOptions(
-                    max_retries=max_retries,
-                    # Exponential backoff: wait ~1s, 2s, 4s, 8s, 16s between retries
-                    backoff_factor=1.0,
+                retryOptions=types.HttpRetryOptions(
+                    # SDK attempts includes the initial request, so preserve the
+                    # existing max_retries semantics by adding one here.
+                    attempts=max_retries + 1,
+                    # Exponential backoff: wait ~1s, 2s, 4s, 8s, 16s between retries.
+                    initialDelay=1.0,
+                    expBase=2.0,
                 )
             )
         )
@@ -174,8 +185,7 @@ Do not add any extra commentary or headers."""
         prompt += "\n\nIMPORTANT: If the image has a table, keep it as a clear row-by-row structure. If it has mixed text and table, extract both maintaining their original layout."
 
         # Get the model to use based on tier
-        primary_model = self.MODEL_MAPPING.get(model_tier, "gemini-3.0-flash")
-        models_to_try = [primary_model] + [m for m in self.FALLBACK_ORDER if m != primary_model]
+        models_to_try = self._get_models_to_try(model_tier)
         
         start_time = time.time()
         last_error = None
@@ -261,8 +271,7 @@ Do not add any extra commentary or headers."""
         logger.debug(f"Transcribing audio file: {audio_path}, model_tier={model_tier}")
 
         # Get the model to use based on tier (use same tier for audio)
-        primary_model = self.MODEL_MAPPING.get(model_tier, "gemini-2.0-flash")
-        models_to_try = [primary_model] + [m for m in self.FALLBACK_ORDER if m != primary_model]
+        models_to_try = self._get_models_to_try(model_tier)
         
         start_time = time.time()
         last_error = None
@@ -436,4 +445,3 @@ Do not add any extra commentary or headers."""
         except Exception as e:
             logger.warning(f"Language detection failed: {e}")
             return "unknown"
-
