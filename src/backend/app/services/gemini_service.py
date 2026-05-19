@@ -5,6 +5,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Tuple, Optional, List
 import google.genai as genai
+from google.genai import types
 from PIL import Image
 from app.logger import logger
 
@@ -79,15 +80,32 @@ Format the output as markdown with proper formatting:
 Maintain the original structure, paragraphs, and punctuation.
 Do not add any extra commentary or headers."""
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, max_retries: int = 5):
         """
-        Initialize Gemini service.
-        
+        Initialize Gemini service with built-in retry support for transient errors.
+
+        The client will automatically retry on:
+        - 503 UNAVAILABLE (service overloaded)
+        - 429 RESOURCE_EXHAUSTED (rate limit)
+        - 500 INTERNAL_SERVER_ERROR
+        - 502 BAD_GATEWAY
+        - 504 GATEWAY_TIMEOUT
+
         Args:
             api_key: Google API key for Gemini
+            max_retries: Maximum number of retry attempts for transient errors (default: 5)
         """
-        self.client = genai.Client(api_key=api_key)
-        logger.info("GeminiService initialized with gemini-3.0-flash model")
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                retries=types.RetryOptions(
+                    max_retries=max_retries,
+                    # Exponential backoff: wait ~1s, 2s, 4s, 8s, 16s between retries
+                    backoff_factor=1.0,
+                )
+            )
+        )
+        logger.info(f"GeminiService initialized with built-in retry (max_retries={max_retries})")
 
     def extract_text_from_image(
         self, 
@@ -193,11 +211,13 @@ Do not add any extra commentary or headers."""
             except Exception as e:
                 error_str = str(e)
                 last_error = error_str
-                # Check if it's a rate limit error by looking at the error message
-                if "rate_limit" in error_str.lower() or "quota" in error_str.lower() or "429" in error_str:
-                    logger.warning(f"Rate limit hit for {model}, trying fallback model: {e}")
+                # After native retries are exhausted, check error type for logging
+                if any(code in error_str for code in ["503", "429", "500", "502", "504"]):
+                    logger.warning(
+                        f"Transient error for {model} after all retries, trying fallback model: {error_str[:200]}"
+                    )
                 else:
-                    logger.error(f"Error with model {model}: {str(e)}")
+                    logger.error(f"Non-retryable error for {model}: {str(e)}")
                 continue
         
         # All models failed
@@ -313,11 +333,13 @@ Do not add any extra commentary or headers."""
             except Exception as e:
                 error_str = str(e)
                 last_error = error_str
-                # Check if it's a rate limit error by looking at the error message
-                if "rate_limit" in error_str.lower() or "quota" in error_str.lower() or "429" in error_str:
-                    logger.warning(f"Rate limit hit for {model}, trying fallback model: {e}")
+                # After native retries are exhausted, check error type for logging
+                if any(code in error_str for code in ["503", "429", "500", "502", "504"]):
+                    logger.warning(
+                        f"Transient error for {model} transcription after all retries, trying fallback: {error_str[:200]}"
+                    )
                 else:
-                    logger.error(f"Error with model {model}: {str(e)}")
+                    logger.error(f"Non-retryable error for {model} transcription: {str(e)}")
                 try:
                     self.client.files.delete(name=audio_file.name)
                 except:
