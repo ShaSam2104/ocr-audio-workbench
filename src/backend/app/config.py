@@ -17,7 +17,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ocr_workbench.db")
 # API Configuration
 API_TITLE = "OCR Workbench API"
 API_DESCRIPTION = "Multi-user OCR and audio transcription platform with Gemini 3 Flash"
-API_VERSION = "1.0.0"
+API_VERSION = "1.0.1"
 
 # CORS Configuration
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*").split(",")
