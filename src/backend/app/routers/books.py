@@ -31,7 +31,7 @@ async def list_books(
     db: Session = Depends(get_db),
 ) -> dict:
     """
-    List all books with pagination - NO user_id filtering (all books visible).
+    List all books newest updated first with pagination - NO user_id filtering.
 
     Args:
         page: Page number (1-indexed)
@@ -49,8 +49,8 @@ async def list_books(
     # Calculate offset
     offset = (page - 1) * page_size
 
-    # Get paginated results
-    books = query.offset(offset).limit(page_size).all()
+    # Sort before pagination; break timestamp ties consistently by book ID.
+    books = query.order_by(Book.updated_at.desc(), Book.id.desc()).offset(offset).limit(page_size).all()
 
     return {
         "items": [BookSchema.model_validate(book) for book in books],

@@ -76,6 +76,33 @@ class TestListBooks:
         response = client.get("/books")
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
+    def test_list_books_updated_order_across_pages(self, client, auth_headers, db_session):
+        """Sort by update time before pagination, including timestamp ties."""
+        from datetime import datetime
+        from app.models.hierarchy import Book
+
+        books = [
+            Book(name="Recently edited", updated_at=datetime(2026, 12, 10)),
+            Book(name="Old update", updated_at=datetime(2026, 12, 1)),
+            Book(name="Same update, lower ID", updated_at=datetime(2026, 12, 5)),
+            Book(name="Same update, higher ID", updated_at=datetime(2026, 12, 5)),
+        ]
+        db_session.add_all(books)
+        db_session.commit()
+        expected_ids = [books[0].id, books[3].id, books[2].id, books[1].id]
+
+        actual_ids = []
+        for page in (1, 2):
+            response = client.get(
+                f"/books?page={page}&page_size=2", headers=auth_headers,
+            )
+            assert response.status_code == status.HTTP_200_OK
+            data = response.json()
+            assert data["total"] == 4
+            actual_ids.extend(book["id"] for book in data["items"])
+
+        assert actual_ids == expected_ids
+
 
 class TestCreateBook:
     """Test POST /books endpoint."""
