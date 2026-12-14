@@ -4,12 +4,12 @@ from app.services.gemini_service import GeminiService
 
 
 def test_lower_tier_does_not_escalate_to_expensive_models():
-    assert GeminiService._get_models_to_try("lower") == ["gemini-3.5-flash-lite"]
+    assert GeminiService._get_models_to_try("lower") == ["gemini-3.8-flash"]
 
 
-def test_higher_tier_keeps_pro_with_lite_fallback():
+def test_higher_tier_keeps_pro_with_flash_fallback():
     assert GeminiService._get_models_to_try("higher") == [
-        "gemini-3.1-pro-preview", "gemini-3.5-flash-lite",
+        "gemini-3.1-pro-preview", "gemini-3.8-flash",
     ]
 
 

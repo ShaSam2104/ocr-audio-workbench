@@ -22,12 +22,12 @@ class GeminiService:
     # Model mappings: Higher tier (accurate), Lower tier (cost-effective)
     MODEL_MAPPING = {
         ModelTier.HIGHER: "gemini-3.1-pro-preview",      # Accurate on old/handwritten documents
-        ModelTier.LOWER: "gemini-3.5-flash-lite",       # Cost-effective OCR and transcription
+        ModelTier.LOWER: "gemini-3.8-flash",       # Cost-effective OCR and transcription
     }
     
     # Fallback order when rate limit is hit
     FALLBACK_ORDER = [
-        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
     ]
 
     @classmethod
