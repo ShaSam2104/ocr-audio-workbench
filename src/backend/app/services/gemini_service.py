@@ -22,19 +22,18 @@ class GeminiService:
     # Model mappings: Higher tier (accurate), Lower tier (cost-effective)
     MODEL_MAPPING = {
         ModelTier.HIGHER: "gemini-3.1-pro-preview",      # Accurate on old/handwritten documents
-        ModelTier.LOWER: "gemini-3-flash-preview",             # Cost-effective, still good quality
+        ModelTier.LOWER: "gemini-3.5-flash-lite",       # Cost-effective OCR and transcription
     }
     
     # Fallback order when rate limit is hit
     FALLBACK_ORDER = [
-        "gemini-3-pro-preview",
-        "gemini-3-flash-preview",
+        "gemini-3.5-flash-lite",
     ]
 
     @classmethod
     def _get_models_to_try(cls, model_tier: str) -> List[str]:
         """Return allowed models for the requested tier without upward escalation."""
-        primary_model = cls.MODEL_MAPPING.get(model_tier, "gemini-3.0-flash")
+        primary_model = cls.MODEL_MAPPING.get(model_tier, cls.MODEL_MAPPING[ModelTier.LOWER])
         if model_tier == ModelTier.LOWER:
             return [primary_model]
         return [primary_model] + [m for m in cls.FALLBACK_ORDER if m != primary_model]
@@ -106,6 +105,7 @@ Do not add any extra commentary or headers."""
         self.client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
+                api_version="v1beta",
                 retryOptions=types.HttpRetryOptions(
                     # SDK attempts includes the initial request, so preserve the
                     # existing max_retries semantics by adding one here.
